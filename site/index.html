@@ -100,7 +100,7 @@
 
     <div class="card step locked" id="step2">
       <h3><span class="num">2</span> <span data-i18n="r.s2">Choose which 512 bytes to destroy</span></h3>
-      <p class="locked-note" id="lock2">Pick a file first.</p>
+      <p class="locked-note" id="lock2">Pick a file first</p>
       <div class="step-body">
         <label class="field"><span class="field-label" data-i18n="r.member">Part of the file</span>
           <select id="member"></select></label>
@@ -121,7 +121,7 @@
 
     <div class="card step locked" id="step3">
       <h3><span class="num">3</span> <span data-i18n="r.s3">Recover, and compare with an ordinary unzip</span></h3>
-      <p class="locked-note" id="lock3" data-i18n="r.lock3">Destroy 512 bytes first.</p>
+      <p class="locked-note" id="lock3" data-i18n="r.lock3">Destroy 512 bytes first</p>
       <div class="step-body">
         <button class="btn primary" id="doRecover" data-i18n="r.run">Recover</button>
         <div class="progress" id="progress" hidden role="status">
@@ -149,7 +149,7 @@
 
     <div class="card">
       <h3 data-i18n="c.bH">Experiment B: do that 500 times</h3>
-      <p class="help" data-i18n="c.bHelp">Each time a fresh copy of the ZIP, one random bit flipped.</p>
+      <p class="help" data-i18n="c.bHelp">Each time a fresh copy of the ZIP, one random bit flipped</p>
       <button class="btn" id="flipMany" disabled data-i18n="c.bBtn">Flip 500 random bits, one at a time</button>
       <div id="tally" hidden></div>
     </div>
@@ -189,7 +189,7 @@
     </div>
     <div class="card step locked" id="g2">
       <h3><span class="num">2</span> <span data-i18n="g.s2">Damage the stored data</span></h3>
-      <p class="locked-note" data-i18n="g.lock2">Store the text first.</p>
+      <p class="locked-note" data-i18n="g.lock2">Store the text first</p>
       <div class="step-body">
         <fieldset class="mode inline">
           <legend class="sr" data-i18n="g.howMany">How many bits</legend>
@@ -202,7 +202,7 @@
     </div>
     <div class="card step locked" id="g3">
       <h3><span class="num">3</span> <span data-i18n="g.s3">Repair: try every single-bit change, keep only a SHA-1 match</span></h3>
-      <p class="locked-note" data-i18n="g.lock3">Damage the data first.</p>
+      <p class="locked-note" data-i18n="g.lock3">Damage the data first</p>
       <div class="step-body">
         <button class="btn primary" id="gitRepair" data-i18n="g.repair">Try every bit</button>
         <div id="g3Out" hidden></div>

@@ -116,7 +116,7 @@ function applyLang() {
     const g = GLOSS[k];
     return `<dt>${esc(lang === "ja" ? g[2] : g[0])}</dt><dd>${esc(lang === "ja" ? g[3] : g[1])}</dd>`;
   }).join("");
-  if (R.raw && mode() === "already") $("lock2").textContent = T("An already damaged file is recovered as it is, so this step is skipped.", "すでに壊れているファイルはそのまま復元するので、この手順は使いません。");
+  if (R.raw && mode() === "already") $("lock2").textContent = T("An already damaged file is recovered as it is, so this step is skipped", "すでに壊れているファイルはそのまま復元するので、この手順は使いません。");
   if (R.info) fillMembers();
   if (R.info) showWhere();
   if (R.dmg) showDamaged();
@@ -223,7 +223,7 @@ const mode = () => document.querySelector('input[name="mode"]:checked').value;
 const lock = (id, on) => $(id).classList.toggle("locked", on);
 
 function resetAfterFile() {
-  $("lock2").textContent = T("Pick a file first.", "先にファイルを選んでください。");
+  $("lock2").textContent = T("Pick a file first", "先にファイルを選んでください。");
   R.info = R.dmg = R.damaged = R.original = R.result = null;
   $("results").hidden = true;
   $("recError").hidden = true;
@@ -241,7 +241,7 @@ async function useFile() {
   m.textContent = `${R.name} · ${fmt(R.raw.length)} ${T("bytes", "バイト")}`;
   if (mode() === "already") {
     R.damaged = R.raw;
-    $("lock2").textContent = T("An already damaged file is recovered as it is, so this step is skipped.", "すでに壊れているファイルはそのまま復元するので、この手順は使いません。");
+    $("lock2").textContent = T("An already damaged file is recovered as it is, so this step is skipped", "すでに壊れているファイルはそのまま復元するので、この手順は使いません。");
     lock("step3", false);
     setStepper("stepper", 3);
     m.textContent += T(" · will be recovered as it is (step 2 is skipped)", " · このまま復元します（手順 2 は使いません）");
@@ -416,9 +416,9 @@ function showResults() {
       <p>${T("With no original, nobody can tell which of these bytes are right.", "原本がないので、どのバイトが正しいかは誰にも分かりません。")}</p>`;
   }
   const verdict = checked
-    ? (wrong === 0 ? `<p class="ok">${T("Checked against the original: none of the proven bytes is wrong.", "原本と照合：証明したバイトに誤りは 1 つもありません。")}</p>`
+    ? (wrong === 0 ? `<p class="ok">${T("Checked against the original: none of the proven bytes is wrong", "原本と照合：証明したバイトに誤りは 1 つもありません。")}</p>`
                    : `<p class="no">${T(`Checked against the original: ${fmt(wrong)} proven bytes are wrong.`, `原本と照合：証明したバイトのうち ${fmt(wrong)} バイトが間違っています。`)}</p>`)
-    : `<p class="muted">${T("There is no original here to check the labels against.", "ここには印を確かめるための原本がありません。")}</p>`;
+    : `<p class="muted">${T("There is no original here to check the labels against", "ここには印を確かめるための原本がありません。")}</p>`;
   const summary = `<div class="versus">
     ${naiveHtml ? `<div class="side bad"><h4>${T("Ordinary unzip (zlib, used by most unzip tools)", "普通の展開（多くの展開ツールが使う zlib）")}</h4>${naiveHtml}</div>` : ""}
     <div class="side good"><h4>zipcert</h4>
@@ -606,7 +606,7 @@ function showDetail(s, p, b0) {
     i >= out.length ? ["bm", " "] : truth ? [out[i] === truth[i] ? null : "bw", ch(out[i])] : [null, ch(out[i])])}</pre>`;
   $("detail").innerHTML = `<div class="detail-head">
       <div><b>${T(`Bytes ${fmt(p)}–${fmt(Math.min(size, p + W) - 1)} of ${fmt(size)}`, `${fmt(size)} バイト中 ${fmt(p)}〜${fmt(Math.min(size, p + W) - 1)} バイト目`)}</b></div>
-      <div class="row" style="margin:0"><button class="btn" id="dPrev">◀ ${T("earlier", "前へ")}</button><button class="btn" id="dNext">${T("later", "後へ")} ▶</button>
+      <div class="row" style="margin:0"><button class="btn" id="dPrev"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>${T("earlier", "前へ")}</button><button class="btn" id="dNext">${T("later", "後へ")}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
       ${b0 < size ? `<button class="btn" id="dB0">${T("to where the loss starts to matter", "影響が始まる位置へ")}</button>` : ""}</div></div>
     <div class="bytes">${rows}</div>
     <p class="help">${T(`Background: <span class="b2">certified</span> <span class="b1">certified under assumption</span> <span class="b0">? unknown</span>${out && truth ? ` <span class="bw">wrong</span>` : ""}. ↵ is a line break, · a byte that is not a printable character.${s.name.endsWith(".xml") ? " The text of a Word file is stored as XML: the words sit between tags such as &lt;w:t&gt;." : ""}`,
