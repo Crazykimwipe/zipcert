@@ -5,7 +5,7 @@
 
 [English](README.md) · **[ブラウザで試す](https://zipcert.example)**（ファイルは送信されません）
 
-![セクタを1つ失うと、普通の展開は14万バイト以上を黙って間違える。zipcert は 244,554 バイトに印を付け、誤りは0](docs/img/demo-recover.png)
+![セクタを1つ失うと、普通の展開は14万バイト以上を黙って間違える。zipcert は 244,554 バイトに印を付け、誤りは0](docs/img/demo-recover.jpg)
 
 ## なぜ必要か
 

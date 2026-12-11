@@ -7,7 +7,7 @@
 
 [日本語](README.ja.md) · **[Try it in your browser](https://zipcert.example)** (nothing is uploaded)
 
-![One lost sector: ordinary unzip returns 144,905 wrong bytes without a warning; zipcert labels 244,554 bytes and gets none wrong](docs/img/demo-recover.png)
+![One lost sector: ordinary unzip returns 144,905 wrong bytes without a warning; zipcert labels 244,554 bytes and gets none wrong](docs/img/demo-recover.jpg)
 
 ## Why
 
@@ -20,6 +20,8 @@ looks fine, the check it passed may prove less than you think:
 
 ZIP's CRC-32 is said to catch every 2-bit error, but that holds for errors in the
 uncompressed content. Disks and networks damage the compressed data.
+
+![The 698-byte ZIP after two flipped bits: zipfile.testzip() says OK, the CRC-32 matches, 45 bytes changed](docs/img/demo-crc.jpg)
 
 ## What zipcert does
 
