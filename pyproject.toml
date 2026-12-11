@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "zipcert"
+version = "0.1.0"
+description = "Recover damaged ZIP, Office, gzip and PNG files with a label on every byte, and repair bit rot proven by a strong hash."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Naoki Yoshida" }]
+keywords = ["zip", "deflate", "data recovery", "forensics", "crc32", "bit rot", "git"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: MIT License",
+  "Topic :: System :: Archiving :: Compression",
+  "Topic :: System :: Recovery Tools",
+]
+dependencies = []
+
+[project.optional-dependencies]
+hashfix = ["numpy"]
+
+[project.scripts]
+zipcert = "zipcert.__main__:main"
+
+[project.urls]
+Demo = "https://zipcert.example"
+Source = "https://github.com/Crazykimwipe/zipcert"
+
+[tool.setuptools.packages.find]
+where = ["src"]

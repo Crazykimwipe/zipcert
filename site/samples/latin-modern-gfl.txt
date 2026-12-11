@@ -1,0 +1,12 @@
+experiments/dmin/inputs/l7xlmss.fd and examples/undetected/l7xlmss-2287-4554-original.zip
+contain an unmodified copy of l7xlmss.fd from the Latin Modern package
+(v1.6.1, 2015/05/01, as distributed in TeX Live), released under the GUST Font
+License (an instance of the LaTeX Project Public License):
+  http://www.gust.org.pl/fonts/licenses/GUST-FONT-LICENSE.txt
+  https://tug.org/fonts/licenses/GUST-FONT-LICENSE.txt
+
+The flipped archives for this example are not distributed, because their
+decoded member is a modified file under the original name. They are produced
+locally, byte for byte, by
+  python3 examples/undetected/make.py l7xlmss-2287-4554 experiments/dmin/inputs/l7xlmss.fd 2287 4554
+and their SHA-256 values are recorded in examples/undetected/l7xlmss-2287-4554.json.

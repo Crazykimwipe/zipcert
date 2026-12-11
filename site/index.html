@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>zipcert: recover a damaged ZIP and know which bytes are right</title>
+<meta name="description" content="Lose a disk sector inside a .docx or .zip, then see which recovered bytes are proven, which rest on an assumption, and which are unknown. Runs entirely in your browser.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-row">
+    <div class="brand"><span class="logo" aria-hidden="true"></span><b>zipcert</b> <span class="muted" data-i18n="tagline">demo</span></div>
+    <nav class="tabs" role="tablist">
+      <button role="tab" aria-selected="true" data-tab="recover" data-i18n="tab.recover">Lose a sector, get it back</button>
+      <button role="tab" aria-selected="false" data-tab="crc" data-i18n="tab.crc">The CRC can lie</button>
+      <button role="tab" aria-selected="false" data-tab="git" data-i18n="tab.git">Fix Git bit rot</button>
+      <button role="tab" aria-selected="false" data-tab="about" data-i18n="tab.about">How it works</button>
+    </nav>
+    <button class="btn subtle" id="lang" aria-label="Switch language">日本語</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <p class="status" id="engine" role="status"><span class="spinner" aria-hidden="true"></span> <span data-i18n="engine.loading">Loading the recovery engine (Python in your browser, about 10 MB the first time)…</span></p>
+
+  <!-- ===================================================== Tab 1 -->
+  <section id="tab-recover" class="tab">
+    <h1 data-i18n="r.h1">A disk loses one 512-byte sector of your Word file. What can you still trust?</h1>
+    <p class="lead" data-i18n="r.lead">Ordinary unzip tools either stop at the damage or keep going and hand you wrong bytes without a word. This tool labels every byte it gives back: <mark class="k2">certified</mark> for every possible content of the lost sector, <mark class="k1">certified under a named assumption</mark>, or <mark class="k0">unknown</mark>. Nothing is uploaded; your file stays in this tab.</p>
+
+    <div class="card step">
+      <h2><span class="num">1</span> <span data-i18n="r.s1">Pick a file</span></h2>
+      <div class="row">
+        <button class="btn primary" id="useSample" disabled data-i18n="r.sample">Use the sample: Alice in Wonderland (.docx)</button>
+        <span class="muted" data-i18n="r.or">or</span>
+        <label class="drop" id="drop">
+          <input type="file" id="file" accept=".docx,.xlsx,.pptx,.zip,.odt,.ods,.epub,.jar" hidden>
+          <span data-i18n="r.drop">Drop a .docx / .xlsx / .pptx / .zip here, or click to choose</span>
+        </label>
+      </div>
+      <label class="check"><input type="checkbox" id="already"> <span data-i18n="r.already">My file is already damaged (skip the next step)</span></label>
+      <p class="muted small" id="fileInfo"></p>
+    </div>
+
+    <div class="card step" id="step2" hidden>
+      <h2><span class="num">2</span> <span data-i18n="r.s2">Make a disk sector unreadable</span></h2>
+      <div class="row">
+        <label><span data-i18n="r.member">Part of the file</span> <select id="member"></select></label>
+        <label class="grow"><span data-i18n="r.where">Where the sector is lost</span>
+          <input type="range" id="where" min="0" max="1" step="0.01" value="0.5"></label>
+        <button class="btn primary" id="doDamage" data-i18n="r.damage">Zero one 512-byte sector</button>
+      </div>
+      <p class="muted small" id="damageInfo"></p>
+    </div>
+
+    <div class="card step" id="step3" hidden>
+      <h2><span class="num">3</span> <span data-i18n="r.s3">Recover</span></h2>
+      <button class="btn primary" id="doRecover" data-i18n="r.run">Recover and compare with ordinary unzip</button>
+      <p class="status" id="recStatus" hidden><span class="spinner" aria-hidden="true"></span> <span data-i18n="r.running">Working through every way the lost sector could have looked…</span></p>
+      <div id="results" hidden>
+        <div class="versus">
+          <div class="side bad">
+            <h3 data-i18n="r.naive">Ordinary unzip (zlib inflate)</h3>
+            <div class="big" id="naiveBig"></div>
+            <p id="naiveText"></p>
+            <div class="strip" id="naiveStrip" role="img"></div>
+            <div class="legend"><i class="k2"></i><span data-i18n="l.correct">correct</span><i class="k4"></i><span data-i18n="l.wrong">wrong</span><i class="k0"></i><span data-i18n="l.missing">not produced</span></div>
+          </div>
+          <div class="side good">
+            <h3 data-i18n="r.ours">zipcert</h3>
+            <div class="big" id="oursBig"></div>
+            <p id="oursText"></p>
+            <div class="strip" id="oursStrip" role="img"></div>
+            <div class="legend"><i class="k2"></i><span data-i18n="l.cert">certified</span><i class="k1"></i><span data-i18n="l.assume">certified under assumption</span><i class="k0"></i><span data-i18n="l.unknown">unknown</span></div>
+            <p class="muted small" data-i18n="l.stripNote">Each bar is the unpacked file from start to end; the height of each colour in a slice is its share of the bytes there.</p>
+          </div>
+        </div>
+        <table class="nums" id="numTable"></table>
+        <div class="row">
+          <button class="btn primary" id="dlRebuilt" data-i18n="r.dl">Download the recovered file</button>
+          <button class="btn" id="dlCert" data-i18n="r.cert">Download the certificate (JSON)</button>
+          <button class="btn" id="showReport" data-i18n="r.report">Show the byte-by-byte report</button>
+        </div>
+        <p class="muted small" id="rebuildNote" data-i18n="r.rebuildNote">In the recovered file, unknown stretches are replaced by visible markers, so the document still opens and you can see where text is missing.</p>
+        <iframe id="report" title="byte-by-byte report" hidden></iframe>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== Tab 2 -->
+  <section id="tab-crc" class="tab" hidden>
+    <h1 data-i18n="c.h1">This 698-byte ZIP passes every integrity check, with 45 bytes changed</h1>
+    <p class="lead" data-i18n="c.lead">ZIP and gzip check a CRC-32 of the unpacked content. Textbooks say CRC-32 catches every 2-bit error. That is true for errors in the content, but disks and networks corrupt the compressed data. Here is an ordinary 1,671-byte LaTeX file from TeX Live, zipped by zlib. Flip two particular bits of the compressed data and look at what the standard check says.</p>
+
+    <div class="card">
+      <div class="row">
+        <button class="btn primary" id="flipTwo" disabled data-i18n="c.two">Flip the two bits</button>
+        <button class="btn" id="flipOne" disabled data-i18n="c.one">Flip one random bit</button>
+        <button class="btn" id="flipMany" disabled data-i18n="c.many">Flip 500 random bits, one at a time</button>
+      </div>
+      <table class="checks" id="checkTable" hidden></table>
+      <div id="tally" hidden></div>
+      <div id="diff" class="diff" hidden></div>
+      <p class="muted small"><span data-i18n="c.note">The same two flips also pass unzip -t, gzip -t and bsdtar. The file is l7xlmss.fd from the Latin Modern fonts (GUST Font License,</span> <a href="samples/latin-modern-gfl.txt">notice</a>).</p>
+    </div>
+
+    <div class="card">
+      <h2 data-i18n="c.whyH">Why the textbook guarantee does not apply</h2>
+      <p data-i18n="c.why">One flipped bit in compressed data does not stay one bit: it changes a code, which changes how later bytes are copied, and the damage spreads over dozens of output bytes. To the CRC that looks like a long, random-looking error, and a 32-bit CRC lets one in about four billion of those through. With hundreds of thousands of valid flips in a file, pairs that cancel appear at a few kilobytes. We measured the first undetected 3-bit errors at 431 compressed bytes and 2-bit errors from 23 KB, and a simple formula predicts how many there are: 90,068 found against 90,796 predicted over 30,871 TeX Live files.</p>
+    </div>
+  </section>
+
+  <!-- ===================================================== Tab 4 -->
+  <section id="tab-git" class="tab" hidden>
+    <h1 data-i18n="g.h1">With a strong hash, a repair is not a guess</h1>
+    <p class="lead" data-i18n="g.lead">A CRC-32 is too short to prove a repair right. But many files come with a cryptographic hash: a Git object is named by the SHA-1 of its content, and a wheel or a lock file records SHA-256 digests. Then a repair can be checked against the hash, and a match proves it. Type some text, store it as a Git object, and let one bit rot.</p>
+    <div class="card">
+      <textarea id="gitText" rows="6" spellcheck="false"></textarea>
+      <div class="row"><button class="btn primary" id="gitGo" disabled data-i18n="g.go">Store, flip one random bit, repair</button></div>
+      <table class="checks" id="gitTable" hidden></table>
+      <p class="muted small" data-i18n="g.note">In the browser this tries every single bit by brute force. The command-line hashfix uses flipscan and also handles 2-bit damage, gzip and ZIP files with a known SHA-256, and wheels checked against their own RECORD.</p>
+    </div>
+  </section>
+
+  <!-- ===================================================== Tab 3 -->
+  <section id="tab-about" class="tab" hidden>
+    <h1 data-i18n="a.h1">How it works</h1>
+    <div class="card">
+      <h2 data-i18n="a.h2a">What the colours mean</h2>
+      <ul class="defs">
+        <li><mark class="k2" data-i18n="l.cert">certified</mark> <span data-i18n="a.k2">Whatever the lost sector contained, as long as the file is a valid DEFLATE stream with the recorded length and CRC-32, this byte has this value. No assumption.</span></li>
+        <li><mark class="k1" data-i18n="l.assume">certified under assumption</mark> <span data-i18n="a.k1">The same, provided a stated assumption holds, typically that no compressed-block boundary falls inside the lost sector. The assumption is written into the certificate, and the tool withdraws the label when the file shows it is false.</span></li>
+        <li><mark class="k0" data-i18n="l.unknown">unknown</mark> <span data-i18n="a.k0">Not established. In sampled cases, 99.9% of these bytes really can take two different values in valid completions, so the tool is not leaving much on the table.</span></li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2 data-i18n="a.h2b">Measured, not promised</h2>
+      <ul>
+        <li data-i18n="a.m1">1,854 lost sectors in 25 public software archives: ordinary inflate emitted 9,956,382 bytes after the gap, 7,763,532 of them wrong; the certifier labelled 16,047,772 bytes, none wrong.</li>
+        <li data-i18n="a.m2">For lost areas of 3 and 4 bytes, every possible fill (up to 4.3 billion) was tried on a GPU: the certifier matched the exhaustive answer in 50 of 50 cases.</li>
+        <li data-i18n="a.m3">The demo runs the same Python code as the command-line tool, compiled to WebAssembly by Pyodide.</li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap muted small">
+  <span data-i18n="f.privacy">Everything runs locally in your browser; files are never uploaded.</span>
+  · <a href="https://github.com/Crazykimwipe/deflate-exact-recovery">GitHub</a>
+</footer>
+
+<script src="app.js" type="module"></script>
+</body>
+</html>

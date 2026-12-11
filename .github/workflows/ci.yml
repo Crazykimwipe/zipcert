@@ -1,0 +1,54 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Build flipscan
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q zlib1g-dev
+          g++ -O3 -std=c++17 -Wall -pthread flipscan/flipscan.cpp -lz -o flipscan/flipscan
+      - name: Install
+        run: pip install -e ".[hashfix]"
+      - name: Command line smoke test
+        run: zipcert --help
+      - name: Tests
+        run: python -m unittest discover -s tests -v
+
+  demo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build the static demo
+        run: python site/build.py
+      - name: Check the demo's Python runs outside the browser
+        run: |
+          cd site/py && python - <<'PY'
+          import demo_api as D
+          orig = open("../samples/alice.docx", "rb").read()
+          d = D.damage(orig, "word/document.xml", 0.5)["damaged"]
+          s = D.recover(d, "alice.docx", orig)["streams"][0]
+          assert s["wrong_certified"] == 0 and s["wrong_assumption"] == 0, s
+          ex = open("../samples/l7xlmss.zip", "rb").read()
+          r = D.crc_example(ex, [[325, 7], [609, 2]])
+          assert r["testzip"] == "OK" and r["changed"] == 45, r
+          print("demo checks passed")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: site

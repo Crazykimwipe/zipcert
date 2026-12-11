@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+flipscan/flipscan
+flipscan/flipscan.exe
+site/py/zipcert/
+site/py/manifest.json
