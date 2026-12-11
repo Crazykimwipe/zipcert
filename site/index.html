@@ -3,153 +3,259 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>zipcert: recover a damaged ZIP and know which bytes are right</title>
-<meta name="description" content="Lose a disk sector inside a .docx or .zip, then see which recovered bytes are proven, which rest on an assumption, and which are unknown. Runs entirely in your browser.">
+<title>zipcert: recover a damaged ZIP or Word file and know which bytes are right</title>
+<meta name="description" content="When part of a .docx or .zip is lost, ordinary unzip tools hand back wrong bytes without a warning. zipcert marks every recovered byte as proven, proven under a stated assumption, or unknown. Runs in your browser.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <pattern id="hatch-unknown" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" class="pat-k0-bg"/><rect width="2.5" height="6" class="pat-k0"/>
+    </pattern>
+    <pattern id="hatch-wrong" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+      <rect width="6" height="6" class="pat-k4"/><rect width="1.5" height="6" class="pat-k4-line"/>
+    </pattern>
+  </defs>
+</svg>
+
 <header class="top">
   <div class="wrap top-row">
-    <div class="brand"><span class="logo" aria-hidden="true"></span><b>zipcert</b> <span class="muted" data-i18n="tagline">demo</span></div>
-    <nav class="tabs" role="tablist">
-      <button role="tab" aria-selected="true" data-tab="recover" data-i18n="tab.recover">Lose a sector, get it back</button>
-      <button role="tab" aria-selected="false" data-tab="crc" data-i18n="tab.crc">The CRC can lie</button>
-      <button role="tab" aria-selected="false" data-tab="git" data-i18n="tab.git">Fix Git bit rot</button>
-      <button role="tab" aria-selected="false" data-tab="about" data-i18n="tab.about">How it works</button>
-    </nav>
+    <a class="brand" href="#"><span class="logo" aria-hidden="true"></span><b>zipcert</b></a>
+    <span class="spacer"></span>
+    <a class="btn subtle" href="https://github.com/Crazykimwipe/zipcert">GitHub</a>
     <button class="btn subtle" id="lang" aria-label="Switch language">日本語</button>
   </div>
 </header>
 
 <main class="wrap">
-  <p class="status" id="engine" role="status"><span class="spinner" aria-hidden="true"></span> <span data-i18n="engine.loading">Loading the recovery engine (Python in your browser, about 10 MB the first time)…</span></p>
+  <!-- ============================================================ intro -->
+  <section class="hero">
+    <h1 data-i18n="h.title">Recover a damaged ZIP or Word file, and know which bytes are proven right</h1>
+    <p class="lead" data-i18n="h.lead">When a disk can no longer read part of a compressed file, ordinary unzip tools either stop, or carry on and hand back wrong content without a warning. zipcert marks every byte it recovers with one of three labels:</p>
+    <ul class="label-defs" id="heroDefs">
+      <li><span class="sw k2"></span><b data-i18n="l.cert">certified</b> <span data-i18n="d.k2">Whatever the lost part contained, this byte has this value. No assumption.</span></li>
+      <li><span class="sw k1"></span><b data-i18n="l.assume">certified under assumption</b> <span data-i18n="d.k1">The same, under one stated assumption about the lost part. The assumption is written down, and withdrawn if the file contradicts it.</span></li>
+      <li><span class="sw k0"></span><b data-i18n="l.unknown">unknown</b> <span data-i18n="d.k0">Could not be decided. It is marked visibly, so the file still opens and you can see what is missing.</span></li>
+    </ul>
+    <p class="muted" data-i18n="h.privacy">Everything below runs inside this browser tab. Your files are never uploaded.</p>
+  </section>
 
-  <!-- ===================================================== Tab 1 -->
-  <section id="tab-recover" class="tab">
-    <h1 data-i18n="r.h1">A disk loses one 512-byte sector of your Word file. What can you still trust?</h1>
-    <p class="lead" data-i18n="r.lead">Ordinary unzip tools either stop at the damage or keep going and hand you wrong bytes without a word. This tool labels every byte it gives back: <mark class="k2">certified</mark> for every possible content of the lost sector, <mark class="k1">certified under a named assumption</mark>, or <mark class="k0">unknown</mark>. Nothing is uploaded; your file stays in this tab.</p>
+  <p class="status" id="engine" role="status"><span class="spinner" aria-hidden="true"></span> <span data-i18n="engine.loading">Loading the recovery engine (the same Python code as the command-line tool, about 10 MB the first time)…</span></p>
 
-    <div class="card step">
-      <h2><span class="num">1</span> <span data-i18n="r.s1">Pick a file</span></h2>
-      <div class="row">
-        <button class="btn primary" id="useSample" disabled data-i18n="r.sample">Use the sample: Alice in Wonderland (.docx)</button>
-        <span class="muted" data-i18n="r.or">or</span>
+  <!-- ============================================================ picker -->
+  <nav class="picker" role="tablist" aria-label="Demos">
+    <button role="tab" aria-selected="true" data-tab="recover" id="pick-recover">
+      <span class="pick-num">1</span>
+      <span class="pick-title" data-i18n="p.recover">Lose part of a Word file, then get it back</span>
+      <span class="pick-sub" data-i18n="p.recoverSub">Compare ordinary unzip with zipcert, byte by byte</span>
+    </button>
+    <button role="tab" aria-selected="false" data-tab="crc" id="pick-crc">
+      <span class="pick-num">2</span>
+      <span class="pick-title" data-i18n="p.crc">Does ZIP's own check catch damage?</span>
+      <span class="pick-sub" data-i18n="p.crcSub">Flip bits in a small ZIP and see what the check says</span>
+    </button>
+    <button role="tab" aria-selected="false" data-tab="git" id="pick-git">
+      <span class="pick-num">3</span>
+      <span class="pick-title" data-i18n="p.git">With a strong hash, damage can be repaired</span>
+      <span class="pick-sub" data-i18n="p.gitSub">A simulated Git object: damage it, then repair it</span>
+    </button>
+    <button role="tab" aria-selected="false" data-tab="how" id="pick-how">
+      <span class="pick-num">?</span>
+      <span class="pick-title" data-i18n="p.how">How it works, and the words used here</span>
+      <span class="pick-sub" data-i18n="p.howSub">The method, what was measured, a glossary</span>
+    </button>
+  </nav>
+
+  <!-- ============================================================ demo 1 -->
+  <section id="tab-recover" class="tab" role="tabpanel" aria-labelledby="pick-recover">
+    <h2 class="demo-title" data-i18n="r.h">Demo 1: lose 512 bytes of a Word file, then get them back</h2>
+    <p class="demo-lead" data-i18n="r.lead">We overwrite 512 bytes inside a Word file with zeros, which is what a disk does with a <span class="term" data-term="sector">sector</span> it can no longer read. Then we recover the text with an ordinary unzip and with zipcert, and compare both with the original.</p>
+
+    <ol class="stepper" id="stepper">
+      <li data-step="1" class="current"><span class="dot">1</span><span data-i18n="r.st1">Pick a file</span></li>
+      <li data-step="2"><span class="dot">2</span><span data-i18n="r.st2">Choose what to destroy</span></li>
+      <li data-step="3"><span class="dot">3</span><span data-i18n="r.st3">Recover and compare</span></li>
+    </ol>
+
+    <div class="card step" id="step1">
+      <h3><span class="num">1</span> <span data-i18n="r.s1">Pick a file</span></h3>
+      <button class="btn primary big" id="useSample" disabled>
+        <span data-i18n="r.sample">Try the sample: Alice's Adventures in Wonderland as a Word file</span>
+      </button>
+      <details class="own">
+        <summary data-i18n="r.own">Or use your own file (.docx, .xlsx, .pptx, .zip)</summary>
+        <fieldset class="mode">
+          <legend class="sr" data-i18n="r.modeLegend">What to do with your file</legend>
+          <label><input type="radio" name="mode" value="damage" checked> <span data-i18n="r.modeDamage">It is intact: destroy 512 bytes of it and compare (the original is kept, so every label can be checked)</span></label>
+          <label><input type="radio" name="mode" value="already"> <span data-i18n="r.modeAlready">It is already damaged: just recover it (with no original, the labels cannot be checked here)</span></label>
+        </fieldset>
         <label class="drop" id="drop">
-          <input type="file" id="file" accept=".docx,.xlsx,.pptx,.zip,.odt,.ods,.epub,.jar" hidden>
-          <span data-i18n="r.drop">Drop a .docx / .xlsx / .pptx / .zip here, or click to choose</span>
+          <input type="file" id="file" accept=".docx,.xlsx,.pptx,.zip,.odt,.ods,.odp,.epub,.jar" class="sr">
+          <span data-i18n="r.drop">Drop a file here, or click to choose one</span>
         </label>
-      </div>
-      <label class="check"><input type="checkbox" id="already"> <span data-i18n="r.already">My file is already damaged (skip the next step)</span></label>
-      <p class="muted small" id="fileInfo"></p>
+      </details>
+      <p class="msg" id="fileMsg" role="status"></p>
     </div>
 
-    <div class="card step" id="step2" hidden>
-      <h2><span class="num">2</span> <span data-i18n="r.s2">Make a disk sector unreadable</span></h2>
-      <div class="row">
-        <label><span data-i18n="r.member">Part of the file</span> <select id="member"></select></label>
-        <label class="grow"><span data-i18n="r.where">Where the sector is lost</span>
-          <input type="range" id="where" min="0" max="1" step="0.01" value="0.5"></label>
-        <button class="btn primary" id="doDamage" data-i18n="r.damage">Zero one 512-byte sector</button>
-      </div>
-      <p class="muted small" id="damageInfo"></p>
-    </div>
-
-    <div class="card step" id="step3" hidden>
-      <h2><span class="num">3</span> <span data-i18n="r.s3">Recover</span></h2>
-      <button class="btn primary" id="doRecover" data-i18n="r.run">Recover and compare with ordinary unzip</button>
-      <p class="status" id="recStatus" hidden><span class="spinner" aria-hidden="true"></span> <span data-i18n="r.running">Working through every way the lost sector could have looked…</span></p>
-      <div id="results" hidden>
-        <div class="versus">
-          <div class="side bad">
-            <h3 data-i18n="r.naive">Ordinary unzip (zlib inflate)</h3>
-            <div class="big" id="naiveBig"></div>
-            <p id="naiveText"></p>
-            <div class="strip" id="naiveStrip" role="img"></div>
-            <div class="legend"><i class="k2"></i><span data-i18n="l.correct">correct</span><i class="k4"></i><span data-i18n="l.wrong">wrong</span><i class="k0"></i><span data-i18n="l.missing">not produced</span></div>
-          </div>
-          <div class="side good">
-            <h3 data-i18n="r.ours">zipcert</h3>
-            <div class="big" id="oursBig"></div>
-            <p id="oursText"></p>
-            <div class="strip" id="oursStrip" role="img"></div>
-            <div class="legend"><i class="k2"></i><span data-i18n="l.cert">certified</span><i class="k1"></i><span data-i18n="l.assume">certified under assumption</span><i class="k0"></i><span data-i18n="l.unknown">unknown</span></div>
-            <p class="muted small" data-i18n="l.stripNote">Each bar is the unpacked file from start to end; the height of each colour in a slice is its share of the bytes there.</p>
-          </div>
+    <div class="card step locked" id="step2">
+      <h3><span class="num">2</span> <span data-i18n="r.s2">Choose which 512 bytes to destroy</span></h3>
+      <p class="locked-note" id="lock2">Pick a file first.</p>
+      <div class="step-body">
+        <label class="field"><span class="field-label" data-i18n="r.member">Part of the file</span>
+          <select id="member"></select></label>
+        <p class="help" data-i18n="r.memberHelp">A .docx file is a ZIP archive of smaller files: the text, the styles, the images. The text of the document is in <code>word/document.xml</code>. Each part is stored compressed.</p>
+        <div class="field">
+          <span class="field-label" data-i18n="r.where">Where in that part's compressed data</span>
+          <div class="map" id="map" aria-hidden="true"><div class="map-bar"><div class="map-hit" id="mapHit"></div></div>
+            <div class="map-ticks"><span>0</span><span id="mapEnd"></span></div></div>
+          <input type="range" id="where" min="0" max="1" step="0.01" value="0.5" aria-describedby="whereText">
+          <p class="help" id="whereText"></p>
         </div>
-        <table class="nums" id="numTable"></table>
         <div class="row">
-          <button class="btn primary" id="dlRebuilt" data-i18n="r.dl">Download the recovered file</button>
-          <button class="btn" id="dlCert" data-i18n="r.cert">Download the certificate (JSON)</button>
-          <button class="btn" id="showReport" data-i18n="r.report">Show the byte-by-byte report</button>
+          <button class="btn primary" id="doDamage" data-i18n="r.damage">Overwrite these 512 bytes with zeros</button>
+          <span class="msg" id="damageMsg" role="status"></span>
         </div>
-        <p class="muted small" id="rebuildNote" data-i18n="r.rebuildNote">In the recovered file, unknown stretches are replaced by visible markers, so the document still opens and you can see where text is missing.</p>
-        <iframe id="report" title="byte-by-byte report" hidden></iframe>
+      </div>
+    </div>
+
+    <div class="card step locked" id="step3">
+      <h3><span class="num">3</span> <span data-i18n="r.s3">Recover, and compare with an ordinary unzip</span></h3>
+      <p class="locked-note" id="lock3" data-i18n="r.lock3">Destroy 512 bytes first.</p>
+      <div class="step-body">
+        <button class="btn primary" id="doRecover" data-i18n="r.run">Recover</button>
+        <div class="progress" id="progress" hidden role="status">
+          <span class="spinner" aria-hidden="true"></span>
+          <div><b id="elapsed">0.0 s</b> <span class="muted" data-i18n="r.usually">(usually about 5 seconds)</span>
+            <p class="help" data-i18n="r.working">zipcert is going through every content the lost 512 bytes could have had, and keeping the bytes that come out the same in every case.</p></div>
+        </div>
+        <p class="msg error" id="recError" hidden></p>
+        <div id="results" hidden></div>
       </div>
     </div>
   </section>
 
-  <!-- ===================================================== Tab 2 -->
-  <section id="tab-crc" class="tab" hidden>
-    <h1 data-i18n="c.h1">This 698-byte ZIP passes every integrity check, with 45 bytes changed</h1>
-    <p class="lead" data-i18n="c.lead">ZIP and gzip check a CRC-32 of the unpacked content. Textbooks say CRC-32 catches every 2-bit error. That is true for errors in the content, but disks and networks corrupt the compressed data. Here is an ordinary 1,671-byte LaTeX file from TeX Live, zipped by zlib. Flip two particular bits of the compressed data and look at what the standard check says.</p>
+  <!-- ============================================================ demo 2 -->
+  <section id="tab-crc" class="tab" role="tabpanel" aria-labelledby="pick-crc" hidden>
+    <h2 class="demo-title" data-i18n="c.h">Demo 2: does ZIP's own check catch damaged data?</h2>
+    <p class="demo-lead" data-i18n="c.lead">A ZIP file stores a 32-bit check value of the original content, the <span class="term" data-term="crc">CRC-32</span>. When you unzip, the value is computed again; if it differs, the file is reported as damaged. Textbooks say a CRC-32 always catches errors of one or two bits.</p>
+    <p class="demo-lead" data-i18n="c.material">The material: a 1,671-byte text file from <span class="term" data-term="tex">TeX Live</span> (<code>l7xlmss.fd</code>, a font settings file), zipped into a 698-byte ZIP. We flip bits of its <span class="term" data-term="deflate">compressed data</span>, as a failing disk or cable would, and ask Python's standard <span class="term" data-term="testzip">zipfile check</span> whether the file is still fine.</p>
 
     <div class="card">
-      <div class="row">
-        <button class="btn primary" id="flipTwo" disabled data-i18n="c.two">Flip the two bits</button>
-        <button class="btn" id="flipOne" disabled data-i18n="c.one">Flip one random bit</button>
-        <button class="btn" id="flipMany" disabled data-i18n="c.many">Flip 500 random bits, one at a time</button>
-      </div>
-      <table class="checks" id="checkTable" hidden></table>
+      <h3 data-i18n="c.aH">Experiment A: flip one random bit</h3>
+      <button class="btn primary" id="flipOne" disabled data-i18n="c.aBtn">Flip one random bit</button>
+      <div class="verdict" id="oneOut" hidden></div>
+    </div>
+
+    <div class="card">
+      <h3 data-i18n="c.bH">Experiment B: do that 500 times</h3>
+      <p class="help" data-i18n="c.bHelp">Each time a fresh copy of the ZIP, one random bit flipped.</p>
+      <button class="btn" id="flipMany" disabled data-i18n="c.bBtn">Flip 500 random bits, one at a time</button>
       <div id="tally" hidden></div>
-      <div id="diff" class="diff" hidden></div>
-      <p class="muted small"><span data-i18n="c.note">The same two flips also pass unzip -t, gzip -t and bsdtar. The file is l7xlmss.fd from the Latin Modern fonts (GUST Font License,</span> <a href="samples/latin-modern-gfl.txt">notice</a>).</p>
     </div>
 
     <div class="card">
-      <h2 data-i18n="c.whyH">Why the textbook guarantee does not apply</h2>
-      <p data-i18n="c.why">One flipped bit in compressed data does not stay one bit: it changes a code, which changes how later bytes are copied, and the damage spreads over dozens of output bytes. To the CRC that looks like a long, random-looking error, and a 32-bit CRC lets one in about four billion of those through. With hundreds of thousands of valid flips in a file, pairs that cancel appear at a few kilobytes. We measured the first undetected 3-bit errors at 431 compressed bytes and 2-bit errors from 23 KB, and a simple formula predicts how many there are: 90,068 found against 90,796 predicted over 30,871 TeX Live files.</p>
+      <h3 data-i18n="c.cH">Experiment C: flip two particular bits together</h3>
+      <p class="help" data-i18n="c.cHelp">Bit 7 of byte 325 and bit 2 of byte 609. We found this pair by trying every pair of bits.</p>
+      <button class="btn primary" id="flipTwo" disabled data-i18n="c.cBtn">Flip these two bits</button>
+      <div id="twoOut" hidden></div>
+    </div>
+
+    <div class="card">
+      <h3 data-i18n="c.whyH">Why the textbook guarantee does not hold here</h3>
+      <p data-i18n="c.why1">The guarantee is about errors in the original content. A disk damages the compressed data instead. One flipped bit there changes how everything after it is unpacked, so the content can end up wrong in dozens of places at once.</p>
+      <p data-i18n="c.why2">A 32-bit check misses such a widespread error about once in 4.3 billion. That sounds rare, but a file has very many pairs of bits, and some pairs happen to cancel out. Across 30,871 files from TeX Live we found 90,068 such pairs; a simple formula had predicted 90,796.</p>
+      <p class="muted small"><span data-i18n="c.license">The sample file is from the Latin Modern fonts, under the GUST Font License</span> (<a href="samples/latin-modern-gfl.txt" data-i18n="c.licenseLink">licence text</a>).</p>
     </div>
   </section>
 
-  <!-- ===================================================== Tab 4 -->
-  <section id="tab-git" class="tab" hidden>
-    <h1 data-i18n="g.h1">With a strong hash, a repair is not a guess</h1>
-    <p class="lead" data-i18n="g.lead">A CRC-32 is too short to prove a repair right. But many files come with a cryptographic hash: a Git object is named by the SHA-1 of its content, and a wheel or a lock file records SHA-256 digests. Then a repair can be checked against the hash, and a match proves it. Type some text, store it as a Git object, and let one bit rot.</p>
-    <div class="card">
-      <textarea id="gitText" rows="6" spellcheck="false"></textarea>
-      <div class="row"><button class="btn primary" id="gitGo" disabled data-i18n="g.go">Store, flip one random bit, repair</button></div>
-      <table class="checks" id="gitTable" hidden></table>
-      <p class="muted small" data-i18n="g.note">In the browser this tries every single bit by brute force. The command-line hashfix uses flipscan and also handles 2-bit damage, gzip and ZIP files with a known SHA-256, and wheels checked against their own RECORD.</p>
+  <!-- ============================================================ demo 3 -->
+  <section id="tab-git" class="tab" role="tabpanel" aria-labelledby="pick-git" hidden>
+    <h2 class="demo-title" data-i18n="g.h">Demo 3: with a strong hash, damaged data can be repaired, and the repair proven</h2>
+    <p class="note" data-i18n="g.sim"><b>This is a simulation in your browser.</b> It stores your text exactly the way Git stores a file (compressed with zlib, named by its SHA-1), then damages and repairs that data. To repair objects in a real Git repository, use the command-line tool: on real Git objects it repaired 40 of 40 one-bit errors and 36 of 40 two-bit errors, with no wrong repair.</p>
+    <p class="demo-lead" data-i18n="g.lead">Demo 2 showed that a 32-bit CRC can be fooled, so "the CRC matches" does not prove a repair right. A <span class="term" data-term="sha1">SHA-1 hash</span> has 160 bits, and nobody has ever found two different texts with the same SHA-1 by accident. <span class="term" data-term="gitobj">Git names every stored file</span> by the SHA-1 of its content. So if a repaired file's SHA-1 equals its name, the repair is right.</p>
+
+    <ol class="stepper" id="gitStepper">
+      <li data-step="1" class="current"><span class="dot">1</span><span data-i18n="g.st1">Store</span></li>
+      <li data-step="2"><span class="dot">2</span><span data-i18n="g.st2">Damage</span></li>
+      <li data-step="3"><span class="dot">3</span><span data-i18n="g.st3">Repair</span></li>
+    </ol>
+
+    <div class="card step" id="g1">
+      <h3><span class="num">1</span> <span data-i18n="g.s1">Store some text the way Git does</span></h3>
+      <textarea id="gitText" rows="5" spellcheck="false" aria-label="Text to store"></textarea>
+      <button class="btn primary" id="gitStore" disabled data-i18n="g.store">Store</button>
+      <dl class="kv" id="g1Out" hidden></dl>
+    </div>
+    <div class="card step locked" id="g2">
+      <h3><span class="num">2</span> <span data-i18n="g.s2">Damage the stored data</span></h3>
+      <p class="locked-note" data-i18n="g.lock2">Store the text first.</p>
+      <div class="step-body">
+        <fieldset class="mode inline">
+          <legend class="sr" data-i18n="g.howMany">How many bits</legend>
+          <label><input type="radio" name="gbits" value="1" checked> <span data-i18n="g.one">1 bit</span></label>
+          <label><input type="radio" name="gbits" value="2"> <span data-i18n="g.two">2 bits (the browser version cannot repair this)</span></label>
+        </fieldset>
+        <button class="btn primary" id="gitDamage" data-i18n="g.damage">Flip random bits</button>
+        <dl class="kv" id="g2Out" hidden></dl>
+      </div>
+    </div>
+    <div class="card step locked" id="g3">
+      <h3><span class="num">3</span> <span data-i18n="g.s3">Repair: try every single-bit change, keep only a SHA-1 match</span></h3>
+      <p class="locked-note" data-i18n="g.lock3">Damage the data first.</p>
+      <div class="step-body">
+        <button class="btn primary" id="gitRepair" data-i18n="g.repair">Try every bit</button>
+        <div id="g3Out" hidden></div>
+      </div>
     </div>
   </section>
 
-  <!-- ===================================================== Tab 3 -->
-  <section id="tab-about" class="tab" hidden>
-    <h1 data-i18n="a.h1">How it works</h1>
+  <!-- ============================================================ how -->
+  <section id="tab-how" class="tab" role="tabpanel" aria-labelledby="pick-how" hidden>
+    <h2 class="demo-title" data-i18n="a.h">How it works</h2>
+    <p class="demo-lead strong" data-i18n="a.lead">In one sentence: zipcert labels a byte certified only if it would have the same value whatever the lost part contained.</p>
+
+    <ol class="flow">
+      <li><b data-i18n="a.f1h">Find what is unreadable</b><span data-i18n="a.f1">Sectors that read back as all zeros, or the list of bad areas from a disk-imaging tool such as ddrescue.</span></li>
+      <li><b data-i18n="a.f2h">Unpack up to the gap</b><span data-i18n="a.f2">Everything before the lost part does not depend on it. These bytes are certified.</span></li>
+      <li><b data-i18n="a.f3h">Consider every possible content</b><span data-i18n="a.f3">Of the lost part, keep only the contents that follow the rules of the compressed format and give the length and CRC-32 recorded in the file.</span></li>
+      <li><b data-i18n="a.f4h">Label each byte</b><span data-i18n="a.f4">Bytes that are the same in every remaining case are certified; the rest are unknown. A second pass under one stated assumption certifies more.</span></li>
+    </ol>
+
     <div class="card">
-      <h2 data-i18n="a.h2a">What the colours mean</h2>
-      <ul class="defs">
-        <li><mark class="k2" data-i18n="l.cert">certified</mark> <span data-i18n="a.k2">Whatever the lost sector contained, as long as the file is a valid DEFLATE stream with the recorded length and CRC-32, this byte has this value. No assumption.</span></li>
-        <li><mark class="k1" data-i18n="l.assume">certified under assumption</mark> <span data-i18n="a.k1">The same, provided a stated assumption holds, typically that no compressed-block boundary falls inside the lost sector. The assumption is written into the certificate, and the tool withdraws the label when the file shows it is false.</span></li>
-        <li><mark class="k0" data-i18n="l.unknown">unknown</mark> <span data-i18n="a.k0">Not established. In sampled cases, 99.9% of these bytes really can take two different values in valid completions, so the tool is not leaving much on the table.</span></li>
-      </ul>
+      <h3 data-i18n="a.labelsH">The three labels</h3>
+      <dl class="glossary">
+        <dt><span class="sw k2"></span><span data-i18n="l.cert">certified</span></dt><dd data-i18n="a.k2">Whatever the lost part contained, as long as the file is a valid compressed stream with the recorded length and CRC-32, this byte has this value. No assumption is used.</dd>
+        <dt><span class="sw k1"></span><span data-i18n="l.assume">certified under assumption</span></dt><dd data-i18n="a.k1">The same, under the assumption that no compressed-block boundary lies inside the lost part. The assumption is written into the certificate; when the file shows it is false, the label is withdrawn.</dd>
+        <dt><span class="sw k0"></span><span data-i18n="l.unknown">unknown</span></dt><dd data-i18n="a.k0">Not decided. In checked cases, 99.9% of these bytes really can take two different values, so very little is left on the table.</dd>
+      </dl>
     </div>
+
     <div class="card">
-      <h2 data-i18n="a.h2b">Measured, not promised</h2>
-      <ul>
-        <li data-i18n="a.m1">1,854 lost sectors in 25 public software archives: ordinary inflate emitted 9,956,382 bytes after the gap, 7,763,532 of them wrong; the certifier labelled 16,047,772 bytes, none wrong.</li>
-        <li data-i18n="a.m2">For lost areas of 3 and 4 bytes, every possible fill (up to 4.3 billion) was tried on a GPU: the certifier matched the exhaustive answer in 50 of 50 cases.</li>
-        <li data-i18n="a.m3">The demo runs the same Python code as the command-line tool, compiled to WebAssembly by Pyodide.</li>
-      </ul>
+      <h3 data-i18n="a.measH">What was measured</h3>
+      <table class="measure">
+        <thead><tr><th data-i18n="a.mq">Question</th><th data-i18n="a.mr">Result</th></tr></thead>
+        <tbody>
+          <tr><td data-i18n="a.m1q">Does zipcert ever label a wrong byte as certified?</td><td data-i18n="a.m1r">No. In 1,854 lost sectors across 25 public software archives, it labelled 16,047,772 bytes and none were wrong. Ordinary unpacking produced 7,763,532 wrong bytes in the same cases.</td></tr>
+          <tr><td data-i18n="a.m2q">Does it leave out bytes that could have been decided?</td><td data-i18n="a.m2r">Hardly. For lost areas of 3 and 4 bytes, every possible content (up to 4.3 billion) was tried on a GPU; zipcert's labels matched that complete answer in 50 of 50 cases.</td></tr>
+          <tr><td data-i18n="a.m3q">How often does ZIP's own check miss damage?</td><td data-i18n="a.m3r">Never for single bits in 997 million trials, but pairs of bits slip through: 90,068 found in 30,871 files, close to the 90,796 a formula predicts.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3 data-i18n="a.glossH">Glossary</h3>
+      <dl class="glossary" id="glossary"></dl>
     </div>
   </section>
 </main>
 
 <footer class="wrap muted small">
-  <span data-i18n="f.privacy">Everything runs locally in your browser; files are never uploaded.</span>
-  · <a href="https://github.com/Crazykimwipe/zipcert">GitHub</a> · <a href="https://github.com/Crazykimwipe/deflate-exact-recovery" data-i18n="f.research">Research</a>
+  <a href="https://github.com/Crazykimwipe/zipcert" data-i18n="f.code">Source code and command-line tool (GitHub)</a>
+  · <a href="https://github.com/Crazykimwipe/deflate-exact-recovery" data-i18n="f.research">The research behind it: proofs and experiments (separate repository)</a>
 </footer>
 
+<div class="tip" id="tip" role="tooltip" hidden></div>
 <script src="app.js" type="module"></script>
 </body>
 </html>

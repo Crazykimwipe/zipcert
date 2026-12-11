@@ -35,15 +35,35 @@ def _members(data):
     return out
 
 
+def _role(name):
+    """What a member of an Office or ZIP file holds, as a key the page translates."""
+    n = name.lower()
+    if n == "word/document.xml":
+        return "body"
+    if n.startswith("xl/worksheets/"):
+        return "sheet"
+    if n == "xl/sharedstrings.xml":
+        return "strings"
+    if n.startswith("ppt/slides/slide"):
+        return "slide"
+    if n.endswith((".png", ".jpg", ".jpeg", ".gif", ".emf", ".wmf")):
+        return "image"
+    if n.endswith(".xml") or n.endswith(".rels"):
+        return "xml"
+    return "file"
+
+
 def inspect(data):
     """What the page needs to offer damage: the candidate members."""
     try:
         ms = _members(bytes(data))
-    except zipfile.BadZipFile:
-        return {"ok": False, "error": "not a ZIP-based file (zip, docx, xlsx, pptx, odt, epub, jar)"}
+    except (zipfile.BadZipFile, OSError, ValueError):
+        return {"ok": False, "error": "not_zip"}
     if not ms:
-        return {"ok": False, "error": "no compressed member is large enough to lose a 512-byte sector"}
-    return {"ok": True, "members": ms}
+        return {"ok": False, "error": "too_small"}
+    for m in ms:
+        m["role"] = _role(m["name"])
+    return {"ok": True, "members": ms, "file_size": len(bytes(data))}
 
 
 def damage(data, member, frac):
@@ -54,7 +74,7 @@ def damage(data, member, frac):
     s = m["first"] + int((m["last"] - m["first"]) * frac) // SECTOR * SECTOR
     d = bytearray(data)
     d[s:s + SECTOR] = bytes(SECTOR)
-    return {"damaged": bytes(d), "sector": s, "member": member,
+    return {"damaged": bytes(d), "sector": s, "member": member, "start": m["start"],
             "payload_offset": s - m["start"], "csize": m["csize"], "size": m["size"]}
 
 
@@ -87,34 +107,12 @@ def _naive(damaged, original, member):
         while good < min(len(out), len(truth)) and out[good] == truth[good]:
             good += 1
         wrong = sum(1 for a, b in zip(out, truth) if a != b) + max(0, len(out) - len(truth))
-        res.update({"correct_prefix": good, "wrong": wrong,
-                    "strip": _strip_naive(out, truth)})
+        res.update({"correct_prefix": good, "wrong": wrong})
+    res["out"] = bytes(out)
     return res
 
 
-def _mix(labels, order):
-    """Per bucket, the share of each label in `order` (fractions summing to 1)."""
-    n = len(labels)
-    strip = []
-    for k in range(BUCKETS):
-        lo, hi = n * k // BUCKETS, max(n * (k + 1) // BUCKETS, n * k // BUCKETS + 1)
-        seg = labels[lo:hi]
-        strip.append([round(seg.count(c) / len(seg), 3) if seg else 0 for c in order])
-    return strip
-
-
-def _strip_naive(out, truth):
-    """Shares of correct (2), wrong (4) and not produced (0) per bucket."""
-    lab = bytes(0 if i >= len(out) else 2 if out[i] == truth[i] else 4 for i in range(len(truth)))
-    return {"order": [2, 4, 0], "mix": _mix(lab, (2, 4, 0))}
-
-
-def _strip_classes(cls):
-    """Shares of certified (2), under assumption (1), verified (3), unknown (0) per bucket."""
-    return {"order": [2, 1, 3, 0], "mix": _mix(bytes(cls), (2, 1, 3, 0))}
-
-
-def recover(damaged, name, original=None):
+def recover(damaged, name, original=None, gap=None):
     """Run the certifier exactly as the command line does and collect what the page shows."""
     damaged = bytes(damaged)
     original = bytes(original) if original is not None else None
@@ -139,7 +137,7 @@ def recover(damaged, name, original=None):
 
     cli.render = spy
     try:
-        results = cli.recover(src, out_dir)
+        results = cli.recover(src, out_dir, gaps=[tuple(gap)] if gap else None)
     finally:
         cli.render = real_render
 
@@ -157,8 +155,10 @@ def recover(damaged, name, original=None):
         counts = {k: cls.count(k) for k in (2, 1, 3, 0)}
         item = {"name": sname, "size": len(values), "certified": counts[2],
                 "assumption": counts[1], "verified": counts[3], "unknown": counts[0],
-                "strip": _strip_classes(cls)}
+                "values": bytes(v & 255 for v in values), "cls": bytes(cls)}
         t = truth.get(sname)
+        if t is not None:
+            item["truth"] = t
         if t is not None and len(t) == len(values):
             item["wrong_certified"] = sum(1 for i, v in enumerate(values) if cls[i] == 2 and v != t[i])
             item["wrong_assumption"] = sum(1 for i, v in enumerate(values) if cls[i] == 1 and v != t[i])
@@ -177,6 +177,7 @@ def recover(damaged, name, original=None):
     return {"streams": streams,
             "certificate": json.loads((out_dir / "certificate.json").read_text(encoding="utf-8")),
             "report": (out_dir / "report.html").read_text(encoding="utf-8"),
+            "unchanged": [r["stream"] for r in results if r.get("status") == "intact"],
             "rebuilt": rebuilt,
             "notes": [r for r in results if "note" in r or ("status" in r and "erased" not in r)]}
 
@@ -204,8 +205,11 @@ def crc_example(data, flips):
         res.update({"testzip": "OK" if bad is None else "bad member " + bad, "after": after,
                     "crc_after": "%08x" % zlib.crc32(after), "size_after": len(after)})
         res["changed"] = sum(1 for a, b in zip(before, after) if a != b) + abs(len(before) - len(after))
+        res["kind"] = "passed" if res["changed"] else "same"
     except Exception as x:                       # BadZipFile, zlib.error, CRC mismatch
-        res.update({"testzip": "error: " + str(x), "after": None})
+        msg = str(x)
+        res.update({"testzip": "error: " + msg, "after": None, "detail": msg,
+                    "kind": "crc" if "CRC" in msg else "decoder"})
     return res
 
 
@@ -226,14 +230,7 @@ def tally(data, n, seed):
     """Flip n random payload bits, one at a time, and count what catches each."""
     counts = {"decoder": 0, "crc": 0, "same": 0, "passed": 0}
     for k in range(n):
-        r = random_flip(data, seed * 1_000_003 + k)
-        t = r["testzip"]
-        if t == "OK":
-            counts["same" if r.get("changed") == 0 else "passed"] += 1
-        elif "CRC" in t:
-            counts["crc"] += 1
-        else:
-            counts["decoder"] += 1
+        counts[random_flip(data, seed * 1_000_003 + k)["kind"]] += 1
     return counts
 
 
@@ -270,36 +267,55 @@ def call(cmd, args_json):
     """Entry point for the web worker: JSON in, JSON out; bytes travel as files."""
     fn = {"inspect": inspect, "damage": damage, "recover": recover,
           "crc_example": crc_example, "random_flip": random_flip, "tally": tally,
-          "git_demo": git_demo}[cmd]
+          "git_store": git_store, "git_damage": git_damage, "git_repair": git_repair}[cmd]
     for p in _IO.glob("out*") if _IO.exists() else []:
         p.unlink()
     return json.dumps(_enc(fn(*_dec(json.loads(args_json))), []))
 
 
-# ---------------------------------------------------------------- Git bit rot (tab 4)
+# ---------------------------------------------------------------- Git bit rot (simulated)
 
-def git_demo(text, seed):
-    """Store text as a Git blob, flip one random bit of the stored object, and
-    repair it by trying every bit; a repair counts only if the SHA-1 of the
-    content equals the object's name. Pure Python, so it runs in the browser."""
+def git_store(text):
+    """Store text the way Git stores a file: the content with a "blob N\\0" header,
+    named by its SHA-1, compressed with zlib."""
     import hashlib
-    import random
-    import time
     body = text.encode("utf-8")
     content = b"blob %d\0" % len(body) + body
-    oid = hashlib.sha1(content).hexdigest()
     stored = zlib.compress(content, 6)
-    rnd = random.Random(seed)
-    bit = rnd.randrange(16, 8 * (len(stored) - 4))       # inside the compressed data
-    bad = bytearray(stored)
-    bad[bit >> 3] ^= 1 << (bit & 7)
-    bad = bytes(bad)
+    return {"oid": hashlib.sha1(content).hexdigest(), "stored": stored,
+            "stored_bytes": len(stored), "content_bytes": len(content)}
+
+
+def _read_object(raw):
+    """What `git cat-file` would get: the text, or the error."""
+    import hashlib
     try:
-        got = zlib.decompress(bad)
-        damaged = {"inflate": "ok", "sha1": hashlib.sha1(got).hexdigest(),
-                   "text": got.split(b"\0", 1)[-1].decode("utf-8", "replace")}
+        got = zlib.decompress(raw)
     except zlib.error as e:
-        damaged = {"inflate": "error: " + str(e), "sha1": None, "text": None}
+        return {"ok": False, "error": str(e)}
+    return {"ok": True, "sha1": hashlib.sha1(got).hexdigest(),
+            "text": got.split(b"\0", 1)[-1].decode("utf-8", "replace")}
+
+
+def git_damage(stored, nbits, seed):
+    """Flip nbits random bits inside the compressed data (not the 2-byte zlib
+    header or the 4-byte checksum at the end)."""
+    import random
+    stored = bytes(stored)
+    rnd = random.Random(seed)
+    bits = sorted(rnd.sample(range(16, 8 * (len(stored) - 4)), nbits))
+    bad = bytearray(stored)
+    for b in bits:
+        bad[b >> 3] ^= 1 << (b & 7)
+    return {"bad": bytes(bad), "bits": bits, "read": _read_object(bytes(bad))}
+
+
+def git_repair(bad, oid, original=None):
+    """Try flipping every single bit; keep a candidate only if it inflates and
+    the SHA-1 of the content equals the object's name."""
+    import hashlib
+    import time
+    bad = bytes(bad)
     t0 = time.time()
     tried = inflated = 0
     fixed = None
@@ -312,8 +328,7 @@ def git_demo(text, seed):
         except zlib.error:
             continue
         inflated += 1
-        if hashlib.sha1(out).hexdigest() == oid and fixed is None:
-            fixed = {"bit": b, "identical": bytes(cand) == stored}
-    return {"oid": oid, "stored_bytes": len(stored), "flipped_bit": bit, "damaged": damaged,
-            "tried": tried, "inflated": inflated, "seconds": round(time.time() - t0, 3), "fixed": fixed,
-            "text": text}
+        if fixed is None and hashlib.sha1(out).hexdigest() == oid:
+            fixed = {"bit": b, "identical": original is not None and bytes(cand) == bytes(original),
+                     "text": out.split(b"\0", 1)[-1].decode("utf-8", "replace")}
+    return {"tried": tried, "inflated": inflated, "fixed": fixed, "seconds": round(time.time() - t0, 3)}
